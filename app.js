@@ -854,6 +854,71 @@ function initTheme() {
   apply();
 }
 
+/* ---------- help texts behind question marks ---------- */
+
+// Turns every <span class="help">text</span> into a "?" button with a tooltip.
+// The tooltip shows on hover and on keyboard focus; a click or tap pins it
+// until the next click elsewhere or Escape.
+function initHelp() {
+  const closeAll = () => {
+    for (const el of document.querySelectorAll('.help.open')) el.classList.remove('open');
+  };
+  const open = (el) => {
+    closeAll();
+    el.classList.add('open');
+    // Placed by hand, so it is never cut off by the window or a scrolling sidebar.
+    const tip = el.querySelector('.tip');
+    const r = el.querySelector('.help-btn').getBoundingClientRect();
+    const w = tip.offsetWidth;
+    const hgt = tip.offsetHeight;
+    const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
+    const below = r.bottom + 4;
+    const top = below + hgt > window.innerHeight - 8 && r.top - 4 - hgt >= 8 ? r.top - 4 - hgt : below;
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  };
+
+  let n = 0;
+  for (const el of document.querySelectorAll('span.help')) {
+    const tip = h('span.tip');
+    tip.append(...el.childNodes);
+    tip.id = 'help' + (++n);
+    tip.setAttribute('role', 'tooltip');
+    const btn = h('button.plain.help-btn', '?');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', 'Help');
+    btn.setAttribute('aria-describedby', tip.id);
+    el.append(btn, tip);
+
+    el.addEventListener('mouseenter', () => open(el));
+    el.addEventListener('mouseleave', () => { if (!el.dataset.pinned) el.classList.remove('open'); });
+    btn.addEventListener('focus', () => open(el));
+    btn.addEventListener('blur', () => { delete el.dataset.pinned; el.classList.remove('open'); });
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      el.dataset.pinned = '1';
+      btn.focus();
+      open(el);
+    });
+  }
+  document.addEventListener('pointerdown', (e) => {
+    for (const el of document.querySelectorAll('.help.open')) {
+      if (!el.contains(e.target)) { delete el.dataset.pinned; el.classList.remove('open'); }
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    for (const el of document.querySelectorAll('.help')) delete el.dataset.pinned;
+    closeAll();
+  });
+  // The tooltip does not follow its button while the page scrolls.
+  window.addEventListener('scroll', (e) => {
+    if (e.target.closest?.('.tip')) return;
+    for (const el of document.querySelectorAll('.help')) delete el.dataset.pinned;
+    closeAll();
+  }, true);
+}
+
 /* ---------- wiring ---------- */
 
 function addContainer() {
@@ -881,6 +946,7 @@ function init() {
   }
 
   initTheme();
+  initHelp();
   load();
   save();
   showCurrent();

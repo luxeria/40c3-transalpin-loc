@@ -103,6 +103,28 @@ span.chip.cancelled {
 .club-line { margin: 0 0 18px; overflow-wrap: anywhere; }
 button.link, [data-theme=dark] button.link { color: var(--muted); text-decoration: underline; font-size: .8rem; margin-left: 6px; }
 
+/* ---------- help texts behind question marks ---------- */
+.help { display: inline-block; vertical-align: middle; line-height: 1; }
+button.help-btn, [data-theme=dark] button.help-btn {
+  width: 20px; height: 20px; border: 1px solid var(--muted); border-radius: 50%;
+  font: bold 12px/18px var(--sans); text-align: center; color: var(--muted); cursor: help;
+  letter-spacing: 0; vertical-align: middle; margin: -3px 0 0 2px;
+}
+.help.open .help-btn, button.help-btn:hover { background: var(--navy); border-color: var(--navy); color: #fff; }
+.help .tip {
+  display: none; position: fixed; z-index: 50; top: 0; left: 0;
+  width: max-content; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto;
+  padding: 10px 12px; border: 1px solid var(--navy); border-radius: 6px;
+  background: var(--card); color: var(--ink); box-shadow: 0 6px 20px rgba(0, 0, 0, .25);
+  font: normal .82rem/1.45 var(--sans); letter-spacing: normal; text-transform: none; text-align: left;
+  white-space: normal; cursor: default;
+}
+.help.open .tip { display: block; }
+.help .tip .example { display: block; font: .78rem/1.5 var(--mono); color: var(--muted); margin: 6px 0; }
+/* a locked (dimmed) section must not paint the next one over its tooltip */
+fieldset:has(.help.open), .step:has(.help.open) { position: relative; z-index: 5; }
+.actions .help { align-self: center; }
+
 /* ---------- container ID, withdrawal, club dialog ---------- */
 .cid { margin: 0 0 14px; }
 .cid b { font-family: var(--mono); font-size: 1.15rem; letter-spacing: .08em; margin-left: 4px; }
