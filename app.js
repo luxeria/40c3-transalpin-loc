@@ -9,7 +9,9 @@ const FIELDS = ['name', 'club', 'dstLocation', 'dstHabitat', 'dstAssembly', 'src
   'dimL', 'dimW', 'dimH', 'cName', 'cDect', 'cMatrix', 'cPhone', 'notes'];
 // Carried over into a new container; everything else starts empty.
 const SHARED_FIELDS = ['club', 'dstLocation', 'dstHabitat', 'dstAssembly', 'srcAddr', 'cName', 'cDect', 'cMatrix', 'cPhone'];
-const DEFAULTS = { dstLocation: 'Messe Hamburg', dstHabitat: 'Transalpin', srcAddr: 'Bitwäscherei, Zürich' };
+const DEFAULTS = { dstLocation: 'Messe Hamburg', dstHabitat: 'Transalpin' };
+// The aggregation point is a fixed choice; anything else counts as not chosen yet.
+const knownPoint = (v) => (CONFIG.aggregationPoints.includes(v) ? v : '');
 
 // Length limits of the form, also enforced on import.
 const MAXLEN = { name: 40, club: 40, dstLocation: 40, dstHabitat: 40, dstAssembly: 40, srcAddr: 60,
@@ -33,6 +35,29 @@ function h(spec, ...children) {
     el.append(c.nodeType ? c : String(c));
   }
   return el;
+}
+
+// Small line icons, drawn in the text colour of their button.
+const ICONS = {
+  download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
+  trash: 'M4 7h16M10 4h4M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  x: 'M6 6l12 12M18 6L6 18',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  sun: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22'
+    + 'M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+};
+
+function svgIcon(name) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'ico');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
 }
 
 function crc32(str) {
@@ -73,6 +98,7 @@ function newContainer(from) {
     items: [{ qty: '1', desc: '', value: '' }],
     printed: '', mailed: '', // FCS of the sheet at the time it was marked, '' = not done
     cancelled: '', // time of the withdrawal, '' = not withdrawn
+    everMailed: false, // stays true once marked as mailed: such a container is on the collected list
   };
   for (const f of FIELDS) c[f] = '';
   Object.assign(c, DEFAULTS);
@@ -100,6 +126,8 @@ function load() {
       const c = Object.assign(newContainer(), saved);
       if (!Array.isArray(c.items) || !c.items.length) c.items = [{ qty: '1', desc: '', value: '' }];
       if (!Array.isArray(c.flags)) c.flags = [];
+      c.srcAddr = knownPoint(c.srcAddr);
+      c.everMailed = !!(c.everMailed || c.mailed || c.cancelled);
       // Containers from before VTP/2.1 had a long internal ID: give them a proper one.
       if (!ID_RE.test(c.id) || state.containers.some((x) => x.id === c.id)) c.id = newId();
       if (saved.id === s.currentId) state.currentId = c.id;
@@ -121,6 +149,7 @@ function load() {
     try { old = JSON.parse(localStorage.getItem(OLD_STORE_KEY)); } catch { /* ignore */ }
     if (old) {
       for (const f of FIELDS) if (typeof old[f] === 'string' && old[f] !== '') c[f] = old[f];
+      c.srcAddr = knownPoint(c.srcAddr);
       if (QOS[old.qos]) c.qos = old.qos;
       if (Array.isArray(old.flags)) c.flags = old.flags;
       if (old.payload) { c.name = old.payload; c.items = [{ qty: '1', desc: old.payload, value: old.value || '' }]; }
@@ -168,7 +197,7 @@ function itemRow(item) {
     for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
     return el;
   };
-  const del = h('button.plain.icon', '×');
+  const del = h('button.plain.icon', svgIcon('x'));
   del.type = 'button';
   del.title = 'Remove this line';
   del.setAttribute('aria-label', 'Remove this line');
@@ -216,7 +245,7 @@ const statusOf = (mark, fcs) => (!mark ? 'off' : mark === fcs ? 'on' : 'stale');
 function statusChip(c, d, key, word) {
   const st = statusOf(c[key], d.fcs);
   const chip = h('button.plain.chip.' + st,
-    st === 'on' ? '✓ ' + word : st === 'stale' ? '! ' + word + ', then changed' : 'not ' + word);
+    st === 'on' ? [svgIcon('check'), word] : st === 'stale' ? '! ' + word + ', then changed' : 'not ' + word);
   chip.type = 'button';
   chip.dataset.action = 'toggle-' + key;
   chip.dataset.id = c.id;
@@ -239,8 +268,8 @@ function renderSidebar() {
     select.dataset.action = 'select';
     select.dataset.id = c.id;
     const label = d.name || 'Unnamed container';
-    const icon = (action, text, title, aria) => {
-      const b = h('button.plain.icon', text);
+    const icon = (action, name, title, aria) => {
+      const b = h('button.plain.icon', svgIcon(name));
       b.type = 'button';
       b.title = title;
       b.setAttribute('aria-label', aria);
@@ -248,9 +277,11 @@ function renderSidebar() {
       b.dataset.id = c.id;
       return b;
     };
-    const exp = icon('export', '⤓', 'Export this container as a file', `Export container ${label}`);
-    // Once mailed, a container is on the collected list: it can be withdrawn, not deleted.
-    const del = canDelete(c) ? icon('delete', '×', 'Delete this container', `Delete container ${label}`) : null;
+    const exp = icon('export', 'download', 'Export this container as a file', `Export container ${label}`);
+    // Once mailed, a container is on the collected list: it has to be withdrawn before it can be deleted.
+    const del = icon('delete', 'trash',
+      canDelete(c) ? 'Delete this container' : 'Mailed before: withdraw it first (step 4)', `Delete container ${label}`);
+    if (!canDelete(c)) del.classList.add('blocked');
     const li = h('li.cont', select,
       h('div.cont-status',
         c.cancelled ? h('span.chip.cancelled', 'cancelled') : null,
@@ -496,7 +527,8 @@ function render() {
     ? 'This container is cancelled and does not travel. To bring it back, untick "Cancelled" in step 4 and mail the sheet again.'
     : 'This container is marked as printed or mailed, so it can no longer be changed. To edit it, untick "Printed" and "Mailed" in steps 3 and 4 (or click the status in the list on the left) - and then print and mail it again.';
   $('labels').classList.toggle('cancelled', !!c.cancelled);
-  $('withdrawBox').hidden = !(c.mailed || c.cancelled);
+  $('withdrawBox').hidden = !(c.everMailed || c.mailed || c.cancelled);
+  $('unmailNote').hidden = !(c.everMailed && !c.mailed && !c.cancelled);
   $('stCancelled').checked = !!c.cancelled;
 
   // Status checkboxes in steps 3 and 4.
@@ -510,7 +542,9 @@ function render() {
 }
 
 const isLocked = (c) => !!(c.printed || c.mailed || c.cancelled);
-const canDelete = (c) => !(c.mailed || c.cancelled);
+// A container that was ever marked as mailed is on the collected list. Deleting it here
+// would not tell anyone, so it has to be withdrawn (marked as cancelled) first.
+const canDelete = (c) => !(c.everMailed || c.mailed) || !!c.cancelled;
 
 // The club of this browser's project: prefilled into new containers, used in export names.
 function setClub(name) {
@@ -534,6 +568,7 @@ function showCurrent() {
 }
 
 function setStatus(c, key, on) {
+  if (key === 'mailed' && on) c.everMailed = true;
   c[key] = on ? sheetData(c).fcs : '';
   save();
   render();
@@ -561,6 +596,7 @@ function exportData(containers, kind) {
       printed: c.printed || '',
       mailed: c.mailed || '',
       cancelled: c.cancelled || '',
+      everMailed: !!(c.everMailed || c.mailed || c.cancelled),
     })),
   };
 }
@@ -597,8 +633,11 @@ function download(name, text) {
 // lines. Mail programs re-wrap lines and replace quotes, which breaks plain
 // JSON; base64 survives that (the reader ignores everything that is not a
 // base64 character, such as line breaks or "> " quote marks).
-const ARMOR_BEGIN = '-----BEGIN TRANSALPIN VTP-----';
-const ARMOR_END = '-----END TRANSALPIN VTP-----';
+// The marker lines name the protocol version. The reader accepts any version
+// (and the unversioned markers of early test mails): the format inside says what it is.
+const ARMOR_BEGIN = '-----BEGIN TRANSALPIN VTP/2.1-----';
+const ARMOR_END = '-----END TRANSALPIN VTP/2.1-----';
+const ARMOR_RE = /-----BEGIN TRANSALPIN VTP(?:\/[\d.]+)?-----([\s\S]*?)-----END TRANSALPIN VTP(?:\/[\d.]+)?-----/;
 
 async function pipeBytes(bytes, transform) {
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer());
@@ -618,10 +657,9 @@ async function armor(data) {
 
 // Content of the first encoded block in `text` as a JSON string, or null if there is none.
 async function dearmor(text) {
-  const from = text.indexOf(ARMOR_BEGIN);
-  const to = text.indexOf(ARMOR_END, from);
-  if (from < 0 || to < 0) return null;
-  const b64 = text.slice(from + ARMOR_BEGIN.length, to).replace(/[^A-Za-z0-9+/=]/g, '');
+  const found = ARMOR_RE.exec(text);
+  if (!found) return null;
+  const b64 = found[1].replace(/[^A-Za-z0-9+/=]/g, '');
   let bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await pipeBytes(bytes, new DecompressionStream('gzip'));
   return new TextDecoder().decode(bytes);
@@ -640,6 +678,7 @@ function containerFromEntry(entry) {
   const str = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, max) : '');
   const c = newContainer();
   for (const f of FIELDS) c[f] = str(sheet[f], MAXLEN[f]);
+  c.srcAddr = knownPoint(c.srcAddr);
   c.id = ID_RE.test(sheet.id) ? sheet.id : newId();
   c.qos = QOS[sheet.qos] ? sheet.qos : '';
   c.flags = Array.isArray(sheet.flags)
@@ -653,6 +692,7 @@ function containerFromEntry(entry) {
   c.printed = mark(entry.printed);
   c.mailed = mark(entry.mailed);
   c.cancelled = mark(entry.cancelled);
+  c.everMailed = entry.everMailed === true || !!(c.mailed || c.cancelled);
   // True if the data no longer matches its own checksum (file edited by hand or damaged).
   const altered = typeof sheet.fcs === 'string' && sheet.fcs !== sheetData(c).fcs;
   return { c, altered };
@@ -768,14 +808,15 @@ const mailSubject = (d, withdraw) =>
 function ownEmail(errorId) {
   const email = $('email');
   if (email.value.trim() && email.checkValidity()) return email.value.trim();
-  showError(errorId, 'Please enter your own e-mail address first (step 4), so the mail also lands in your inbox.');
+  showError(errorId, 'Please enter your own e-mail address first (step 4), so you get a copy of the mail in CC.');
   email.focus();
   return '';
 }
 
-function openMail(to, subject, body) {
-  location.href = `mailto:${encodeURIComponent(to)}`
-    + `?cc=${encodeURIComponent(CONFIG.collectorMail)}`
+// The mail goes to the collector; the member gets a copy in CC.
+function openMail(cc, subject, body) {
+  location.href = `mailto:${encodeURIComponent(CONFIG.collectorMail)}`
+    + `?cc=${encodeURIComponent(cc)}`
     + `&subject=${encodeURIComponent(subject)}`
     + `&body=${encodeURIComponent(body)}`;
 }
@@ -784,7 +825,7 @@ async function copyText(button, text, errorId) {
   const label = button.textContent;
   try {
     await navigator.clipboard.writeText(text);
-    button.textContent = 'Copied ✓';
+    button.replaceChildren(svgIcon('check'), 'Copied');
     setTimeout(() => { button.textContent = label; }, 2000);
     return true;
   } catch {
@@ -842,6 +883,7 @@ function initTheme() {
   };
 
   for (const b of document.querySelectorAll('[data-theme-choice]')) {
+    b.replaceChildren(svgIcon(b.dataset.themeChoice === 'dark' ? 'moon' : 'sun'));
     b.addEventListener('click', () => {
       choice = b.dataset.themeChoice;
       try {
@@ -852,6 +894,44 @@ function initTheme() {
     });
   }
   apply();
+}
+
+/* ---------- submission deadline ---------- */
+
+// "Monday, 07.12.2026, 18:00 CET"
+function deadlineText(date) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Zurich', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short',
+  }).formatToParts(date).map((p) => [p.type, p.value]));
+  return `${parts.weekday}, ${parts.day}.${parts.month}.${parts.year}, ${parts.hour}:${parts.minute} ${parts.timeZoneName}`;
+}
+
+// "4 days, 05:12:33" until `end`; '' once it has passed.
+function countdownText(end, now) {
+  const left = Math.floor((end - now) / 1000);
+  if (left < 0) return '';
+  const two = (n) => String(n).padStart(2, '0');
+  const days = Math.floor(left / 86400);
+  return `${days} ${days === 1 ? 'day' : 'days'}, ${two(Math.floor(left / 3600) % 24)}:${two(Math.floor(left / 60) % 60)}:${two(left % 60)}`;
+}
+
+function initDeadline() {
+  const end = new Date(CONFIG.deadline);
+  if (Number.isNaN(end.getTime())) return;
+  const text = deadlineText(end);
+  for (const el of document.querySelectorAll('.deadline-date')) el.textContent = text;
+  const box = $('deadline');
+  box.hidden = false;
+  box.title = text;
+  const tick = () => {
+    const left = countdownText(end, Date.now());
+    $('deadlineCount').textContent = left || 'passed';
+    box.classList.toggle('passed', !left);
+    box.classList.toggle('soon', !!left && end - Date.now() < 86400000);
+  };
+  tick();
+  setInterval(tick, 1000);
 }
 
 /* ---------- help texts behind question marks ---------- */
@@ -932,10 +1012,12 @@ function addContainer() {
 }
 
 function init() {
-  for (const [listId, names] of [['assemblies', CONFIG.assemblies], ['clubs', CONFIG.clubs]]) {
+  for (const [listId, names] of [['assemblies', CONFIG.assemblies], ['clubs', CONFIG.clubs],
+    ['srcAddr', CONFIG.aggregationPoints]]) {
     for (const name of names) {
       const o = document.createElement('option');
       o.value = name;
+      if (listId === 'srcAddr') o.textContent = name;
       $(listId).append(o);
     }
   }
@@ -947,6 +1029,7 @@ function init() {
 
   initTheme();
   initHelp();
+  initDeadline();
   load();
   save();
   showCurrent();
@@ -993,9 +1076,22 @@ function init() {
       const d = sheetData(c);
       download(exportName('container', d.club || state.club, d.name),
         JSON.stringify(exportData([c], 'container'), null, 2) + '\n');
-    } else if (action === 'delete' && canDelete(c)) {
+    } else if (action === 'delete') {
       const label = sheetData(c).name || 'Unnamed container';
-      if (!confirm(`Delete the container "${label}" from this browser? This cannot be undone.`)) return;
+      if (!canDelete(c)) {
+        // Show the way out instead: the withdrawal section of this container.
+        state.currentId = c.id;
+        save();
+        showCurrent();
+        $('withdrawBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showError('withdrawError', `"${label}" was marked as mailed, so it is on our list and cannot simply be deleted. `
+          + 'If it is not coming after all, send the withdrawal mail and tick "Cancelled" - then it can be deleted. '
+          + 'If you only want to correct it, edit it and mail it again.');
+        return;
+      }
+      if (!confirm(c.cancelled
+        ? `Delete the cancelled container "${label}" from this browser?\n\nOnly do this if the withdrawal mail was really sent. This cannot be undone.`
+        : `Delete the container "${label}" from this browser? This cannot be undone.`)) return;
       state.containers = state.containers.filter((x) => x !== c);
       if (!state.containers.length) state.containers = [newContainer(c)];
       if (state.currentId === c.id) state.currentId = state.containers[0].id;
@@ -1040,10 +1136,10 @@ function init() {
 
   $('btnMail').addEventListener('click', async () => {
     if (!validate('mailError')) return;
-    const to = ownEmail('mailError');
-    if (!to) return;
+    const own = ownEmail('mailError');
+    if (!own) return;
     const c = current();
-    openMail(to, mailSubject(sheetData(c), false), await sheetText(c, false));
+    openMail(own, mailSubject(sheetData(c), false), await sheetText(c, false));
     $('mailNudge').hidden = false;
   });
 
@@ -1055,10 +1151,10 @@ function init() {
   // Withdrawal: a mailed container is cancelled by mail, never deleted.
   $('btnWithdraw').addEventListener('click', async () => {
     showError('withdrawError', '');
-    const to = ownEmail('withdrawError');
-    if (!to) return;
+    const own = ownEmail('withdrawError');
+    if (!own) return;
     const c = current();
-    openMail(to, mailSubject(sheetData(c), true), await sheetText(c, true));
+    openMail(own, mailSubject(sheetData(c), true), await sheetText(c, true));
   });
   $('btnWithdrawCopy').addEventListener('click', async () => {
     showError('withdrawError', '');
@@ -1070,6 +1166,16 @@ function init() {
     save();
     showCurrent();
   });
+
+  // FAQ
+  for (const el of document.querySelectorAll('#faqMail, .collector-mail')) el.textContent = CONFIG.collectorMail;
+  $('btnFaqClose').append(svgIcon('x'));
+  const openFaq = () => { if (typeof $('faqDialog').showModal === 'function') $('faqDialog').showModal(); };
+  $('btnFaq').addEventListener('click', openFaq);
+  $('btnFaqFoot').addEventListener('click', openFaq);
+  $('btnFaqClose').addEventListener('click', () => $('faqDialog').close());
+  // A click on the dimmed area around the dialog closes it.
+  $('faqDialog').addEventListener('click', (e) => { if (e.target === $('faqDialog')) $('faqDialog').close(); });
 
   // Export and import.
   const ioMsg = (text) => { $('ioMsg').textContent = text; $('ioMsg').hidden = !text; };

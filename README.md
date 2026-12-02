@@ -9,13 +9,13 @@ No build step, no server: everything runs in the browser. The only third-party
 code is the bundled QR code generator in `vendor/`.
 Containers are saved in the member's browser (local storage) and can be
 exported to and imported from files. The only data that leaves the browser by
-itself is the e-mail the member sends to themself with
-`transalpin@hatinter.net` in CC.
+itself is the e-mail the member sends to `transalpin@hatinter.net`, with
+themself in CC.
 
 ## Files
 
 - `index.html` - form and explanations
-- `config.js` - **edit this**: club and assembly suggestions, handling flags, event name, collector address
+- `config.js` - **edit this**: club and assembly suggestions, aggregation points, handling flags, event name, collector address
 - `app.js` - container list, label and payload list rendering, validation, export/import, mail draft
 - `style.css` - screen and print layout (A4 landscape)
 - `vendor/qrcode.js` - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 by Kazuhiko Arase, MIT license
@@ -74,7 +74,8 @@ exactly one container.
       "packed": true,
       "printed": "0x1A2B3C4D",
       "mailed": "",
-      "cancelled": ""
+      "cancelled": "",
+      "everMailed": false
     }
   ]
 }
@@ -89,20 +90,23 @@ exactly one container.
   container; the ID identifies the container.
 - `printed` and `mailed` hold the FCS the container had when it was marked
   (empty = not done). `cancelled` holds the time of the withdrawal.
+- `everMailed` stays true once a container was marked as mailed, also after
+  unticking it for a correction. The page only lets such a container be deleted
+  after it was marked as cancelled.
 
 ### Reading the mails
 
 Every mail ends with a block like this:
 
 ```
------BEGIN TRANSALPIN VTP-----
+-----BEGIN TRANSALPIN VTP/2.1-----
 H4sIAAAAAAAAA41Uy27bMBD8FYJnO5DkR2Lf0qRAD0VRIO2p6IGWVhYbihRIyqkR+N+7pCRbctyi
 ...
------END TRANSALPIN VTP-----
+-----END TRANSALPIN VTP/2.1-----
 ```
 
-It is the container export from above as JSON, gzip-compressed and
-base64-encoded. To read it: take the text between the two marker lines, drop
+The marker lines carry the protocol version. Between them is the container
+export from above as JSON, gzip-compressed and base64-encoded. To read it: take the text between the two marker lines, drop
 every character that is not a base64 character (line breaks, `> ` quote marks),
 decode, gunzip, parse. Browsers without gzip support send the JSON
 uncompressed; check for the gzip signature (`1f 8b`) after decoding.

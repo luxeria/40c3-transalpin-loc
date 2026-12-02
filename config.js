@@ -5,7 +5,12 @@ const CONFIG = {
   // Shown in the label header.
   event: '40C3',
 
-  // Where the transport sheets are collected (CC of the backup mail).
+  // Submission deadline: sheets, changes and withdrawals mailed after this
+  // moment are no longer taken into account. ISO 8601 with UTC offset
+  // (+01:00 = Swiss winter time).
+  deadline: '2026-12-07T18:00:00+01:00',
+
+  // Where the transport sheets are collected (recipient of the mails, the member is in CC).
   collectorMail: 'transalpin@hatinter.net',
 
   // Suggestions for the "Club" field: who owns and submits a container.
@@ -34,6 +39,12 @@ const CONFIG = {
     'Odenwilusenz',
     'SGMK',
     'Uwu-Space',
+  ],
+
+  // Where the van picks containers up. Only these can be chosen in the form.
+  aggregationPoints: [
+    'Bitwäscherei, Zürich',
+    'Chaostreff Bern',
   ],
 
   // Handling flags offered as checkboxes in the "Options" section.

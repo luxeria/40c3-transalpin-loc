@@ -23,9 +23,13 @@
     <h1>VAN-Transport-Protocol</h1>
     <p>Register your containers for the Transalpin van and print their labels.</p>
   </div>
+  <div class="header-tools">
+  <span class="deadline" id="deadline" hidden>Submission deadline: <b id="deadlineCount"></b></span>
+  <button type="button" id="btnFaq">FAQ</button>
   <div class="theme-switch" role="group" aria-label="Colour theme">
-    <button type="button" data-theme-choice="light">Light</button>
-    <button type="button" data-theme-choice="dark">Dark</button>
+    <button type="button" data-theme-choice="light" title="Light theme" aria-label="Light theme"></button>
+    <button type="button" data-theme-choice="dark" title="Dark theme" aria-label="Dark theme"></button>
+  </div>
   </div>
 </header>
 
@@ -33,7 +37,7 @@
   <aside class="col-side no-print" aria-label="Your containers">
     <h2>Your club <span class="help">Filled in for every new container and used in the names of exported files. You can still change it per container in the form.</span></h2>
     <p class="club-line"><b id="clubName">-</b> <button type="button" class="plain link" id="btnClub">change</button></p>
-    <h2>Your containers <span class="help">Saved in this browser only. Click a status to change it. Printed or mailed containers are locked. A mailed container can no longer be deleted, only withdrawn (step 4).<br><br>"Export project" saves all containers into one file, the ⤓ button of a container saves just that one. "Import" reads both kinds, to move to another device or to hand the project over to someone else.</span></h2>
+    <h2>Your containers <span class="help">Saved in this browser only. Click a status to change it. Printed or mailed containers are locked. A container that was mailed has to be withdrawn (step 4) before it can be deleted.<br><br>"Export project" saves all containers into one file, the download button of a container saves just that one. "Import" reads both kinds, to move to another device or to hand the project over to someone else.</span></h2>
     <ul id="containers"></ul>
     <button type="button" id="btnNewSide">+ New container</button>
     <div class="io">
@@ -56,7 +60,6 @@
         <li>It must survive being <strong>stacked, pushed and driven 900&nbsp;km</strong>. Pad fragile content and close the lid for real (tape, straps, latches).</li>
         <li>Each container needs its <strong>own registration and its own labels</strong>. Several containers = add several containers in the list on the left.</li>
         <li><strong>List what is inside, precisely.</strong> Customs checks the content against the Carnet ATA, so "box with phones" is not enough.</li>
-        <li>Stick the label on a <strong>side that stays visible</strong> when stacked - not on the top, not on the bottom.</li>
       </ul>
       <p>Improperly packaged frames may be dropped at ingress by the van crew.</p>
     </section>
@@ -111,13 +114,15 @@
 
       <fieldset>
         <legend>SRC ADDR <small>Where it is picked up</small></legend>
-        <label>Aggregation point <span class="help">The van loads at the Bitwäscherei in Zürich. Only change this if the van crew agreed to another pickup. This is also where your item returns to.</span>
-          <input id="srcAddr" required maxlength="60">
+        <label>Aggregation point <span class="help">Where you hand over the container before the trip. The van loads at these places only, and this is also where your container returns to.</span>
+          <select id="srcAddr" required>
+            <option value="">Please choose</option>
+          </select>
         </label>
       </fieldset>
 
       <fieldset>
-        <legend>PAYLOAD <small>What is inside, item by item</small> <span class="help">Customs needs a precise list for the Carnet ATA. "Telefonkiste" is not enough: list every kind of item with brand and model, how many there are, and what one piece is worth. For example:<span class="example">4 × Yealink T46G, CHF 80<br>6 × Gigaset DECT Handset mit Ladeschale, CHF 50<br>1 × Bakelit Telefon (1950), CHF 50<br>1 × Logitech Maus/Tastatur, CHF 15<br>2 × LED Lichterkette, CHF 10</span>A single big item is simply a list with one line. Rough estimates of the value are fine. The list is printed on its own sheet that goes inside the container.</span></legend>
+        <legend>PAYLOAD <small>What is inside, item by item</small> <span class="help">Customs needs a precise list for the Carnet ATA. "Telefonkiste" is not enough: list every kind of item with brand and model, how many there are, and what one piece is worth. For example:<span class="example">4 × Yealink T46G, CHF 80<br>6 × Gigaset DECT Handset mit Ladeschale, CHF 50<br>1 × Bakelit Telefon (1950), CHF 50<br>1 × Logitech Maus/Tastatur, CHF 15<br>2 × LED Lichterkette, CHF 10</span>A single big item is simply a list with one line. Rough estimates of the value are fine for old or small things; see the FAQ for expensive ones. The list is printed on its own sheet that goes inside the container.</span></legend>
         <div class="item-row item-head" aria-hidden="true">
           <span>Qty</span><span>Description (brand, model)</span><span>CHF / piece</span><span>Total</span><span></span>
         </div>
@@ -171,7 +176,7 @@
 
       <fieldset class="confirm">
         <label class="radio"><input type="checkbox" id="packed" required>
-          <span>I confirm that this item is <b>PROPERLY PACKAGED</b> in a closed, sturdy container, and that I will attach the label to a visible side.</span></label>
+          <span>I confirm that this item is <b>PROPERLY PACKAGED</b> in a closed, sturdy container, and that I will attach the label to it.</span></label>
       </fieldset>
 
       <div class="actions">
@@ -186,17 +191,18 @@
     </form>
 
     <div class="step">
-      <h2 class="step-title">E-mail the info <small>to yourself, CC transalpin@hatinter.net</small></h2>
+      <h2 class="step-title">E-mail the info <small>to transalpin@hatinter.net, yourself in CC</small></h2>
+    <p class="deadline-line">Deadline for sheets, changes and withdrawals: <b class="deadline-date"></b></p>
 
     <section class="mail" id="mail">
-            <p>Please send the transport sheet <strong>to yourself</strong> and put <strong><code>transalpin@hatinter.net</code> in CC</strong>. <span class="help"><strong>Backup:</strong> if a label gets lost or torn off, we can still tell whose container it is - and so can you.<br><br><strong>Planning:</strong> The Transalpin crew collects all sheets into one list with value, weight and dimensions. That list is what the van crew uses for load planning and for the Carnet ATA.</span></p>
+            <p>Please send the transport sheet <strong>to <code>transalpin@hatinter.net</code></strong> and put <strong>yourself in CC</strong>. <span class="help"><strong>Backup:</strong> if a label gets lost or torn off, we can still tell whose container it is - and so can you.<br><br><strong>Planning:</strong> The Transalpin crew collects all sheets into one list with value, weight and dimensions. That list is what the van crew uses for load planning and for the Carnet ATA.</span></p>
       <label>Your e-mail address
         <input id="email" type="email" placeholder="you@example.org" autocomplete="email">
       </label>
       <div class="actions">
         <button type="button" class="primary" id="btnMail">Open e-mail draft</button>
         <button type="button" id="btnCopy">Copy sheet as text</button>
-        <span class="help">No mail program on this device, or the draft comes up empty or cut off (this can happen with long lists)? Use "Copy sheet as text" and paste it into a mail to yourself, CC <code>transalpin@hatinter.net</code>. Send one mail per container.</span>
+        <span class="help">No mail program on this device, or the draft comes up empty or cut off (this can happen with long lists)? Use "Copy sheet as text" and paste it into a mail to <code>transalpin@hatinter.net</code>, with yourself in CC. Send one mail per container.</span>
       </div>
       <p id="mailNudge" class="nudge" hidden>Mail sent? Then tick "Mailed" below.</p>
       <label class="radio status"><input type="checkbox" id="stMailed">
@@ -204,14 +210,16 @@
       <p id="mailedStale" class="error" hidden>You changed this container after marking it as mailed. Please send the sheet again, so our list matches your label.</p>
       <p class="error" id="mailError" role="alert" hidden></p>
 
+      <p id="unmailNote" class="lock-note" hidden><b>This container was mailed before.</b> Correcting it? Fine: edit it, then print and mail it again - the new mail replaces the old one. Not coming after all? Do not just delete it: send the withdrawal mail below.</p>
+
       <div id="withdrawBox" class="withdraw" hidden>
-        <h3>Not coming after all? <span class="help">A mailed container is on our list, so it cannot simply be deleted. Send a withdrawal mail instead (to yourself, CC <code>transalpin@hatinter.net</code>), then mark it as cancelled. Please do not register the same box again under a new ID.</span></h3>
+        <h3>Not coming after all? <span class="help">A container that was mailed is on our list, so it cannot simply be deleted. Send a withdrawal mail (to <code>transalpin@hatinter.net</code>, yourself in CC), then mark it as cancelled. After that you can delete it. Please do not register the same box again under a new ID.</span></h3>
         <div class="actions">
           <button type="button" id="btnWithdraw">Open withdrawal mail</button>
           <button type="button" id="btnWithdrawCopy">Copy withdrawal as text</button>
         </div>
         <label class="radio status"><input type="checkbox" id="stCancelled">
-          <span><b>Cancelled</b> - the withdrawal mail is sent, this container does not travel. Untick to bring it back (then mail the sheet again).</span></label>
+          <span><b>Cancelled</b> - the withdrawal mail is sent, this container does not travel. After that it may be deleted. Untick to bring it back (then mail the sheet again).</span></label>
         <p class="error" id="withdrawError" role="alert" hidden></p>
       </div>
     </section>
@@ -228,6 +236,7 @@
     </div>
 
     <footer>
+      Questions? Read the <button type="button" class="plain link" id="btnFaqFoot">FAQ</button>.
       Something missing or broken? Open an issue or a pull request on
       <a href="https://github.com/luxeria/40c3-transalpin-loc">GitHub</a>.
     </footer>
@@ -251,6 +260,107 @@
       <button type="button" id="btnDialogImport">Import a project instead</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="faqDialog" class="no-print" aria-labelledby="faqTitle">
+  <div class="faq-head">
+    <h2 id="faqTitle">Frequently asked questions</h2>
+    <button type="button" class="plain icon" id="btnFaqClose" title="Close" aria-label="Close"></button>
+  </div>
+  <div class="faq-body">
+    <p class="faq-deadline"><b>Submission deadline: <span class="deadline-date"></span>.</b> New containers, changes and cancellations are only taken into account if their mail reaches us by then.</p>
+
+    <h3>Deadline</h3>
+    <details>
+      <summary>Until when can I submit, change or cancel a container?</summary>
+      <p>Until <strong><span class="deadline-date"></span></strong>. After that we fix the load plan and the customs list (Carnet ATA) from the mails we have.</p>
+      <p>What counts is the last mail per container ID that arrived before the deadline. A new container, a correction or a withdrawal mailed later is <strong>not taken into account</strong>.</p>
+    </details>
+    <details>
+      <summary>I missed the deadline. What now?</summary>
+      <p>The page keeps working, so you can still print labels. But anything mailed after the deadline is not on the customs list and may not travel. Write to <code class="collector-mail"></code> and ask before you bring it.</p>
+    </details>
+
+    <h3>Value and payload list</h3>
+    <details>
+      <summary>How do I estimate the value of an item?</summary>
+      <p>Ask yourself: <strong>how much would it cost to get another one second hand?</strong> That is the value to enter.</p>
+      <p>For old or small things a rough estimate is enough.</p>
+    </details>
+    <details>
+      <summary>What about expensive things?</summary>
+      <p>Expensive items need a <strong>proof of purchase</strong> (invoice or receipt). Mail a copy along with the transport sheet and put a copy into the box.</p>
+      <p>If the item is not new, subtract a rough depreciation from the purchase price. In the end it is the same question again: how much would it cost to get another one second hand?</p>
+    </details>
+    <details>
+      <summary>Why do you need such a precise list?</summary>
+      <p>The van crosses the border with a Carnet ATA, a customs paper that lists everything on board with its value. Customs can check the content of any box against that list, so "box with phones" is not enough: list every kind of item with brand and model, how many there are, and what one piece is worth.</p>
+    </details>
+    <details>
+      <summary>I have a single big item, not a box of things.</summary>
+      <p>That is a container with a list of one line. It still has to be properly packaged.</p>
+    </details>
+
+    <h3>Containers and IDs</h3>
+    <details>
+      <summary>I have two boxes with the same content. Is that one container?</summary>
+      <p>No. Every physical box is its own container with its own ID, its own labels and its own mail. Create a second container, even if the content is identical.</p>
+    </details>
+    <details>
+      <summary>What is the container ID for?</summary>
+      <p>It identifies the box. We keep the last sheet mailed per ID, so sending a corrected sheet replaces the older one. That is why the ID never changes, and why one box must never be registered twice under different IDs.</p>
+    </details>
+    <details>
+      <summary>What is the difference between club and assembly?</summary>
+      <p>The club is who the container belongs to. The assembly is where it goes at the event. Usually they are the same, but one club can supply several assemblies, and some assemblies (like the Lego-Abteil) are not a club.</p>
+    </details>
+    <details>
+      <summary>What do EF, AF and BE mean?</summary>
+      <p>They say how important the container is if the van gets full. EF must arrive, AF should arrive, BE is nice to have and is the first to stay behind. Be fair: not everything is EF.</p>
+    </details>
+
+    <h3>Changing and cancelling</h3>
+    <details>
+      <summary>I need to change a container that is already printed or mailed.</summary>
+      <p>Untick "Printed" and "Mailed" (steps 3 and 4, or click the status in the list on the left). The form unlocks. After the change, print the pages again and send the mail again <strong>before the deadline</strong>: the checksum (FCS) on the old label no longer matches. The ID stays the same, so the new mail replaces the old one.</p>
+    </details>
+    <details>
+      <summary>How do I cancel a container I already submitted?</summary>
+      <p>Select the container and go to step 4. Once it has been marked as "Mailed", the section "Not coming after all?" appears there:</p>
+      <ol>
+        <li>Click "Open withdrawal mail" and send it <strong>before the deadline</strong>. It goes to us, with you in CC.</li>
+        <li>Tick "Cancelled". The container is greyed out. You can keep it in your list or delete it now.</li>
+      </ol>
+      <p>Changed your mind? Untick "Cancelled" and send the normal transport sheet again.</p>
+      <p>A container that was never mailed can simply be deleted with the trash button.</p>
+    </details>
+    <details>
+      <summary>Why can I not delete a container?</summary>
+      <p>Because it was marked as mailed, so it is on our list. Deleting it in your browser would not tell us anything. Withdraw it first, see above; a cancelled container can be deleted. Unticking "Mailed" does not change this: that is meant for corrections, which you mail again.</p>
+    </details>
+
+    <h3>Printing, mailing and your data</h3>
+    <details>
+      <summary>What do I do with the printed pages?</summary>
+      <p>Page 1 is the outbound label: attach it to the container. Page 2 is the return label: keep it inside the container and attach it in Hamburg before teardown. The remaining pages are the payload list: put them inside, on top of the content.</p>
+    </details>
+    <details>
+      <summary>The e-mail draft does not open, or it is empty or cut off.</summary>
+      <p>Use "Copy sheet as text" and paste the text into a new mail to us, with yourself in CC. Leave the block at the end as it is: it is the machine-readable copy of your container.</p>
+    </details>
+    <details>
+      <summary>Where is my data stored?</summary>
+      <p>Only in this browser on this device. Nothing is uploaded; the mail in step 4 is the only way your registration reaches us. If you clear the browser data, your containers are gone from this page (but not from our list).</p>
+    </details>
+    <details>
+      <summary>How do I continue on another device, or hand my containers to someone else?</summary>
+      <p>Use "Export project" in the list on the left and "Import" on the other device. The download button of a container exports just that one. Status and ID travel along, so the other person sees what is already printed and mailed.</p>
+    </details>
+    <details>
+      <summary>A label got lost, or I found a container without one.</summary>
+      <p>Write to <code id="faqMail"></code>. With the ID or the name on the payload list inside the container we can tell whose it is.</p>
+    </details>
+  </div>
 </dialog>
 
 <script src="vendor/qrcode.js"></script>
