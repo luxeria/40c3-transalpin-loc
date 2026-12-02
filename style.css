@@ -88,8 +88,35 @@ button.icon, [data-theme=dark] button.icon {
 }
 button.icon:hover { color: var(--red); }
 button.icon:disabled { opacity: .3; cursor: default; }
-.cont-status .icon { margin-left: auto; }
+.cont-tools { margin-left: auto; display: flex; }
+.cont-id { font-family: var(--mono); letter-spacing: .04em; }
+.cont.cancelled .cont-select { opacity: .5; text-decoration: line-through; }
+span.chip.cancelled {
+  font-size: .72rem; padding: 1px 8px; border: 1px solid var(--red); border-radius: 999px;
+  background: var(--red); color: #fff; font-weight: 600;
+}
 #btnNewSide { width: 100%; }
+#importFile { display: none; }
+.io { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
+.io button { padding-left: 6px; padding-right: 6px; }
+.io-msg { font-size: .8rem; border-left: 3px solid var(--navy); padding: 2px 0 2px 8px; margin: 0 0 12px; overflow-wrap: anywhere; }
+.club-line { margin: 0 0 18px; overflow-wrap: anywhere; }
+button.link, [data-theme=dark] button.link { color: var(--muted); text-decoration: underline; font-size: .8rem; margin-left: 6px; }
+
+/* ---------- container ID, withdrawal, club dialog ---------- */
+.cid { margin: 0 0 14px; }
+.cid b { font-family: var(--mono); font-size: 1.15rem; letter-spacing: .08em; margin-left: 4px; }
+.cid .hint { margin-top: 4px; }
+.withdraw { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
+.withdraw h3 { margin: 0 0 6px; font-size: 1rem; }
+#labels.cancelled .sheet { opacity: .35; }
+dialog {
+  width: min(440px, calc(100vw - 32px)); border: 2px solid var(--navy); border-radius: 8px; padding: 22px 24px;
+  background: var(--card); color: inherit;
+}
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+dialog h2 { margin: 0 0 8px; font-size: 1.2rem; }
+dialog .hint { margin-bottom: 14px; }
 
 /* ---------- item list in the form ---------- */
 .item-row { display: grid; grid-template-columns: 62px minmax(0, 1fr) 96px 78px 28px; gap: 8px; align-items: center; margin-bottom: 8px; }
@@ -259,8 +286,11 @@ footer { color: var(--muted); font-size: .8rem; padding-left: 64px; }
 
 /* Payload list sheets: same frame and size as a label; the script fills each
    sheet with as many rows as fit into .parea. */
-.label.plist { grid-template-rows: 9em 8.5em minmax(0, 1fr) 3.4em; }
-.plist .r-meta .v { font-size: 2em; }
+.label.plist { grid-template-rows: 9em 9.5em minmax(0, 1fr) 3.4em; }
+/* two lines per value: club and assembly, ID and FCS, or a long name */
+.label.plist .r-meta .f.top .v {
+  font-size: 1.7em; line-height: 1.2; max-height: 2.4em; overflow: hidden; overflow-wrap: anywhere;
+}
 .plist table { width: 100%; border-collapse: collapse; font-size: 1.75em; }
 .plist th, .plist td { padding: .25em .55em; text-align: left; vertical-align: top; border-bottom: .06em solid #888; }
 .plist th { font-size: .8em; border-bottom: .12em solid #000; white-space: nowrap; }

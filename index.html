@@ -31,10 +31,19 @@
 
 <main>
   <aside class="col-side no-print" aria-label="Your containers">
+    <h2>Your club</h2>
+    <p class="club-line"><b id="clubName">-</b> <button type="button" class="plain link" id="btnClub">change</button></p>
     <h2>Your containers</h2>
     <ul id="containers"></ul>
     <button type="button" id="btnNewSide">+ New container</button>
-    <p class="hint">Saved in this browser only. Click a status to change it. Printed or mailed containers are locked.</p>
+    <div class="io">
+      <button type="button" id="btnImport">Import</button>
+      <button type="button" id="btnExportProject">Export project</button>
+      <input type="file" id="importFile" accept=".json,application/json,.txt,.eml" multiple hidden>
+    </div>
+    <p id="ioMsg" class="io-msg" role="status" hidden></p>
+    <p class="hint">Saved in this browser only. Click a status to change it. Printed or mailed containers are locked. A mailed container can no longer be deleted, only withdrawn (step 4).</p>
+    <p class="hint">"Export project" saves all containers into one file, the ⤓ button of a container saves just that one. "Import" reads both kinds, to move to another device or to hand the project over to someone else.</p>
   </aside>
 
   <div class="col-form no-print">
@@ -61,14 +70,21 @@
     <div class="step">
       <h2 class="step-title">Fill out the form <small>one container at a time</small></h2>
 
-      <p id="lockNote" class="lock-note" hidden><b>Locked.</b> This container is marked as printed or mailed, so it can no longer be changed. To edit it, untick "Printed" and "Mailed" in steps 3 and 4 (or click the status in the list on the left) - and then print and mail it again.</p>
+      <p id="lockNote" class="lock-note" hidden><b>Locked.</b> <span id="lockText"></span></p>
 
       <fieldset>
         <legend>FRAME <small>The container itself</small></legend>
+        <p class="cid">Container ID: <b id="cid"></b>
+          <span class="hint">Given once and never changed, also when you edit, export or import this container. We keep the last sheet mailed per ID - so a second box of the same kind needs its own container with its own ID, and one box must never be registered twice.</span>
+        </p>
         <label>Name
           <input id="name" placeholder="e.g. Telefonkiste" required maxlength="40" autocomplete="off">
           <span class="hint">A short name for this box, crate or single big item. It is printed on the label.</span>
         </label>
+        <label>Club <small>who this container belongs to</small>
+          <input id="club" list="clubs" placeholder="e.g. Luxeria" required maxlength="40" autocomplete="off">
+        </label>
+        <datalist id="clubs"></datalist>
         <label>Weight <small>in kilograms, packed</small>
           <span class="unit"><input id="weight" type="number" min="0.1" max="500" step="0.1" required inputmode="decimal"><i>kg</i></span>
         </label>
@@ -94,7 +110,7 @@
         </div>
         <label>Assembly
           <input id="dstAssembly" list="assemblies" placeholder="e.g. Luxeria" required maxlength="40" autocomplete="off">
-          <span class="hint">Start typing to pick from the list - or enter any other name.</span>
+          <span class="hint">Where it goes at the event. Often the same as your club, but not always (e.g. Lego-Abteil). Start typing to pick from the list - or enter any other name.</span>
         </label>
         <datalist id="assemblies"></datalist>
       </fieldset>
@@ -187,13 +203,13 @@
     </form>
 
     <div class="step">
-      <h2 class="step-title">E-mail the info <small>to yourself, CC info@luxeria.ch</small></h2>
+      <h2 class="step-title">E-mail the info <small>to yourself, CC transalpin@hatinter.net</small></h2>
 
     <section class="mail" id="mail">
-            <p>Please send the transport sheet <strong>to yourself</strong> and put <strong><code>info@luxeria.ch</code> in CC</strong>.</p>
+            <p>Please send the transport sheet <strong>to yourself</strong> and put <strong><code>transalpin@hatinter.net</code> in CC</strong>.</p>
       <ul>
         <li><strong>Backup:</strong> if a label gets lost or torn off, we can still tell whose container it is - and so can you.</li>
-        <li><strong>Planning:</strong> Luxeria collects all sheets into one list with value, weight and dimensions. That list is what the van crew uses for load planning and for the Carnet ATA.</li>
+        <li><strong>Planning:</strong> The Transalpin crew collects all sheets into one list with value, weight and dimensions. That list is what the van crew uses for load planning and for the Carnet ATA.</li>
       </ul>
       <label>Your e-mail address
         <input id="email" type="email" placeholder="you@example.org" autocomplete="email">
@@ -202,12 +218,24 @@
         <button type="button" class="primary" id="btnMail">Open e-mail draft</button>
         <button type="button" id="btnCopy">Copy sheet as text</button>
       </div>
-      <p class="hint">No mail program on this device, or the draft comes up empty or cut off (this can happen with long lists)? Use "Copy sheet as text" and paste it into a mail to yourself, CC <code>info@luxeria.ch</code>. Send one mail per container.</p>
+      <p class="hint">No mail program on this device, or the draft comes up empty or cut off (this can happen with long lists)? Use "Copy sheet as text" and paste it into a mail to yourself, CC <code>transalpin@hatinter.net</code>. Send one mail per container.</p>
       <p id="mailNudge" class="nudge" hidden>Mail sent? Then tick "Mailed" below.</p>
       <label class="radio status"><input type="checkbox" id="stMailed">
         <span><b>Mailed</b> - the transport sheet of this container is sent. Locks the form.</span></label>
       <p id="mailedStale" class="error" hidden>You changed this container after marking it as mailed. Please send the sheet again, so our list matches your label.</p>
       <p class="error" id="mailError" role="alert" hidden></p>
+
+      <div id="withdrawBox" class="withdraw" hidden>
+        <h3>Not coming after all?</h3>
+        <p class="hint">A mailed container is on our list, so it cannot simply be deleted. Send a withdrawal mail instead (to yourself, CC <code>transalpin@hatinter.net</code>), then mark it as cancelled. Please do not register the same box again under a new ID.</p>
+        <div class="actions">
+          <button type="button" id="btnWithdraw">Open withdrawal mail</button>
+          <button type="button" id="btnWithdrawCopy">Copy withdrawal as text</button>
+        </div>
+        <label class="radio status"><input type="checkbox" id="stCancelled">
+          <span><b>Cancelled</b> - the withdrawal mail is sent, this container does not travel. Untick to bring it back (then mail the sheet again).</span></label>
+        <p class="error" id="withdrawError" role="alert" hidden></p>
+      </div>
     </section>
     </div>
 
@@ -215,7 +243,7 @@
       <h2 class="step-title">Next container</h2>
 
     <section class="next">
-      <p>More than one container? Add the next one - addresses and contact are copied over. All your containers stay in the list on the left, with their status.</p>
+      <p>More than one container? Add the next one - club, addresses and contact are copied over. All your containers stay in the list on the left, with their status.</p>
       <div class="actions">
         <button type="button" id="btnNew">+ New container</button>
       </div>
@@ -233,6 +261,20 @@
     <div id="labels"></div>
   </div>
 </main>
+
+<dialog id="clubDialog" class="no-print">
+  <form method="dialog" id="clubForm">
+    <h2>Which club are you packing for?</h2>
+    <p class="hint">It is filled in for every new container and used in the names of exported files. You can still change it per container.</p>
+    <label>Club
+      <input id="clubInput" list="clubs" placeholder="e.g. Luxeria" required maxlength="40" autocomplete="off">
+    </label>
+    <div class="actions">
+      <button type="submit" class="primary">Continue</button>
+      <button type="button" id="btnDialogImport">Import a project instead</button>
+    </div>
+  </form>
+</dialog>
 
 <script src="vendor/qrcode.js"></script>
 <script src="config.js"></script>

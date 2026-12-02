@@ -6,9 +6,24 @@ const CONFIG = {
   event: '40C3',
 
   // Where the transport sheets are collected (CC of the backup mail).
-  collectorMail: 'info@luxeria.ch',
+  collectorMail: 'transalpin@hatinter.net',
 
-  // Suggestions for the "Assembly" field. Free text is always allowed.
+  // Suggestions for the "Club" field: who owns and submits a container.
+  // Free text is always allowed.
+  clubs: [
+    'Basel CCC',
+    'CCC-CH',
+    'CCCZH',
+    'Chaos Computer Club Bern',
+    'Luxeria',
+    'Odenwilusenz',
+    'SGMK',
+    'Uwu-Space',
+  ],
+
+  // Suggestions for the "Assembly" field: where a container goes at the event.
+  // Usually the club itself, but not every assembly is a club (and a club can
+  // have several assemblies). Free text is always allowed.
   assemblies: [
     'Basel CCC',
     'CCC-CH',

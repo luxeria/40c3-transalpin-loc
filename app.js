@@ -5,11 +5,15 @@ const STORE_KEY = 'transalpin-vtp-v2';
 const OLD_STORE_KEY = 'transalpin-vtp-v1';
 
 // Text inputs whose element id equals the container property.
-const FIELDS = ['name', 'dstLocation', 'dstHabitat', 'dstAssembly', 'srcAddr', 'weight',
+const FIELDS = ['name', 'club', 'dstLocation', 'dstHabitat', 'dstAssembly', 'srcAddr', 'weight',
   'dimL', 'dimW', 'dimH', 'cName', 'cDect', 'cMatrix', 'cPhone', 'notes'];
 // Carried over into a new container; everything else starts empty.
-const SHARED_FIELDS = ['dstLocation', 'dstHabitat', 'dstAssembly', 'srcAddr', 'cName', 'cDect', 'cMatrix', 'cPhone'];
+const SHARED_FIELDS = ['club', 'dstLocation', 'dstHabitat', 'dstAssembly', 'srcAddr', 'cName', 'cDect', 'cMatrix', 'cPhone'];
 const DEFAULTS = { dstLocation: 'Messe Hamburg', dstHabitat: 'Transalpin', srcAddr: 'Bitwäscherei, Zürich' };
+
+// Length limits of the form, also enforced on import.
+const MAXLEN = { name: 40, club: 40, dstLocation: 40, dstHabitat: 40, dstAssembly: 40, srcAddr: 60,
+  weight: 8, dimL: 4, dimW: 4, dimH: 4, cName: 40, cDect: 12, cMatrix: 60, cPhone: 24, notes: 180 };
 
 const QOS = {
   EF: ['Expedited Forwarding', 'must arrive'],
@@ -46,18 +50,38 @@ const money = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
 /* ---------- state: all containers of this browser ---------- */
 
-let state = { currentId: '', email: '', containers: [] };
+let state = { currentId: '', email: '', club: '', containers: [] };
+
+// Container ID: six characters without look-alikes (no 0/O, 1/I). It is given
+// once and stays with the container through edits, export and import, so the
+// collected mails can be deduplicated: the last sheet per ID wins.
+const ID_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const ID_RE = /^[2-9A-HJ-NP-Z]{6}$/;
+
+function newId() {
+  for (;;) {
+    const rnd = crypto.getRandomValues(new Uint8Array(6));
+    const id = [...rnd].map((b) => ID_CHARS[b % 32]).join('');
+    if (!state.containers.some((c) => c.id === id)) return id;
+  }
+}
 
 function newContainer(from) {
   const c = {
-    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+    id: newId(),
     qos: '', flags: [], packed: false,
     items: [{ qty: '1', desc: '', value: '' }],
     printed: '', mailed: '', // FCS of the sheet at the time it was marked, '' = not done
+    cancelled: '', // time of the withdrawal, '' = not withdrawn
   };
   for (const f of FIELDS) c[f] = '';
   Object.assign(c, DEFAULTS);
   if (from) for (const f of SHARED_FIELDS) c[f] = from[f];
+  if (state.club) {
+    c.club = state.club;
+    // Most clubs are their own assembly.
+    if (!c.dstAssembly && CONFIG.assemblies.includes(state.club)) c.dstAssembly = state.club;
+  }
   return c;
 }
 
@@ -71,12 +95,24 @@ function load() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch { /* ignore broken data */ }
   if (s && Array.isArray(s.containers) && s.containers.length) {
-    state = { currentId: s.currentId || '', email: s.email || '', containers: [] };
+    state = { currentId: '', email: s.email || '', club: '', containers: [] };
     for (const saved of s.containers) {
       const c = Object.assign(newContainer(), saved);
       if (!Array.isArray(c.items) || !c.items.length) c.items = [{ qty: '1', desc: '', value: '' }];
       if (!Array.isArray(c.flags)) c.flags = [];
+      // Containers from before VTP/2.1 had a long internal ID: give them a proper one.
+      if (!ID_RE.test(c.id) || state.containers.some((x) => x.id === c.id)) c.id = newId();
+      if (saved.id === s.currentId) state.currentId = c.id;
       state.containers.push(c);
+    }
+    state.club = typeof s.club === 'string' ? s.club : '';
+    if (!state.club) {
+      // Before VTP/2.1 there was no club. If all containers go to the same
+      // assembly and that is a known club, take it over; otherwise the page asks.
+      const names = [...new Set(state.containers.map((c) => String(c.dstAssembly || '').trim()).filter(Boolean))];
+      if (names.length === 1 && CONFIG.clubs.includes(names[0])) setClub(names[0]);
+      // Their checksum changes with the new ID anyway, so locked ones get the club too.
+      for (const c of state.containers) if (!String(c.club || '').trim()) c.club = state.club;
     }
   } else {
     const c = newContainer();
@@ -102,7 +138,9 @@ function sheetData(c) {
     .map((i) => [parseInt(i.qty, 10) || 0, String(i.desc || '').trim(), parseFloat(i.value) || 0])
     .filter((i) => i[1]);
   const d = {
+    id: c.id,
     name: t('name'),
+    club: t('club'),
     dstLocation: t('dstLocation'), dstHabitat: t('dstHabitat'), dstAssembly: t('dstAssembly'),
     srcAddr: t('srcAddr'),
     weight: t('weight'), dimL: t('dimL'), dimW: t('dimW'), dimH: t('dimH'),
@@ -148,6 +186,7 @@ function renderItems(c) {
 }
 
 function containerToForm(c) {
+  $('cid').textContent = c.id;
   for (const f of FIELDS) $(f).value = c[f];
   for (const r of document.querySelectorAll('input[name=qos]')) r.checked = r.value === c.qos;
   for (const cb of document.querySelectorAll('input[name=flag]')) cb.checked = c.flags.includes(cb.value);
@@ -187,24 +226,37 @@ function statusChip(c, d, key, word) {
 }
 
 function renderSidebar() {
+  $('clubName').textContent = state.club || '-';
   $('containers').replaceChildren(...state.containers.map((c) => {
     const d = sheetData(c);
     const select = h('button.plain.cont-select',
       h('span.cont-name', d.name || 'Unnamed container'),
+      h('span.cont-sub.cont-id', 'ID ' + c.id),
       h('span.cont-sub', d.items.length
         ? `${d.items.length} ${d.items.length === 1 ? 'line' : 'lines'}, ${pieces(d)} pcs - CHF ${money(d.value)}`
         : 'no items yet'));
     select.type = 'button';
     select.dataset.action = 'select';
     select.dataset.id = c.id;
-    const del = h('button.plain.icon', '×');
-    del.type = 'button';
-    del.title = 'Delete this container';
-    del.setAttribute('aria-label', `Delete container ${d.name || 'Unnamed container'}`);
-    del.dataset.action = 'delete';
-    del.dataset.id = c.id;
+    const label = d.name || 'Unnamed container';
+    const icon = (action, text, title, aria) => {
+      const b = h('button.plain.icon', text);
+      b.type = 'button';
+      b.title = title;
+      b.setAttribute('aria-label', aria);
+      b.dataset.action = action;
+      b.dataset.id = c.id;
+      return b;
+    };
+    const exp = icon('export', '⤓', 'Export this container as a file', `Export container ${label}`);
+    // Once mailed, a container is on the collected list: it can be withdrawn, not deleted.
+    const del = canDelete(c) ? icon('delete', '×', 'Delete this container', `Delete container ${label}`) : null;
     const li = h('li.cont', select,
-      h('div.cont-status', statusChip(c, d, 'printed', 'printed'), statusChip(c, d, 'mailed', 'mailed'), del));
+      h('div.cont-status',
+        c.cancelled ? h('span.chip.cancelled', 'cancelled') : null,
+        statusChip(c, d, 'printed', 'printed'), statusChip(c, d, 'mailed', 'mailed'),
+        h('span.cont-tools', exp, del)));
+    if (c.cancelled) li.classList.add('cancelled');
     if (c.id === state.currentId) { li.classList.add('current'); select.setAttribute('aria-current', 'true'); }
     return li;
   }));
@@ -228,7 +280,7 @@ function ruler() {
 
 // The one-line machine-readable copy of a sheet: used in the mail and in the QR code.
 function machineLine(d) {
-  return 'VTP2 ' + JSON.stringify(d);
+  return 'VTP2.1 ' + JSON.stringify(d);
 }
 
 // Same line in pure ASCII: every other character becomes a JSON \uXXXX escape.
@@ -283,7 +335,7 @@ function sheetHead(boxTitle, boxSub) {
   return h('div.head',
     logo,
     h('div.title', h('div.t1', 'VAN-Transport-Protocol'),
-      h('div.t2', `VTP/2.0 - ${CONFIG.event} - one frame = one properly packaged container`)),
+      h('div.t2', `VTP/2.1 - ${CONFIG.event} - one frame = one properly packaged container`)),
     h('div.dir', h('div.t1', boxTitle), h('div.t2', boxSub)));
 }
 
@@ -301,7 +353,7 @@ function buildLabel(d, dir, qr) {
   ];
   const homeAddr = [h('div.line.big', dash(d.srcAddr))];
 
-  const contact = [['Name', d.cName], ['DECT', d.cDect], ['Matrix', d.cMatrix], ['Phone', d.cPhone]]
+  const contact = [['Club', d.club], ['Name', d.cName], ['DECT', d.cDect], ['Matrix', d.cMatrix], ['Phone', d.cPhone]]
     .filter(([, val]) => val)
     .map(([k, val]) => h('div.line', h('span.ck', k + ':'), val));
 
@@ -343,7 +395,7 @@ function buildLabel(d, dir, qr) {
           h('div.d', 'Machine-readable, items: see mail')),
         qr ? qr.cloneNode(true) : null)),
     h('div.foot',
-      h('div', h('b', 'FCS: ' + d.fcs), ' Frame check sequence - ID of this transport sheet'),
+      h('div', h('b', 'ID: ' + d.id), h('b', 'FCS: ' + d.fcs), ' Container ID and frame check sequence'),
       h('div', `Label lost or found? ${CONFIG.collectorMail}`))));
 }
 
@@ -370,13 +422,14 @@ function listSheet(d) {
     h('div.head',
       logo,
       h('div.title', h('div.t1', 'VAN-Transport-Protocol'),
-        h('div.t2', `VTP/2.0 - ${CONFIG.event} - one frame = one properly packaged container`)),
+        h('div.t2', `VTP/2.1 - ${CONFIG.event} - one frame = one properly packaged container`)),
       h('div.dir', h('div.t1', 'PAYLOAD'), boxSub)),
     h('div.row.r-meta',
       field('top', 'Container:', 'Name of this frame', dash(d.name)),
-      field('top', 'Assembly:', 'Who it belongs to', dash(d.dstAssembly)),
+      field('top', 'Club / Assembly:', 'Who it belongs to, where it goes',
+        d.club === d.dstAssembly ? dash(d.club) : [h('div', dash(d.club)), h('div', dash(d.dstAssembly))]),
       field('top', 'Reply-To:', 'Who to call about this', dash(d.cName)),
-      field('top', 'FCS:', 'Same ID as on the labels', d.fcs)),
+      field('top', 'ID / FCS:', 'Same as on the labels', [h('div', d.id), h('div', d.fcs)])),
     area,
     h('div.foot', footLeft,
       h('div', `Content list for the Carnet ATA - ${d.weight ? d.weight + ' kg' : '-'} - ${dimsText(d)}`))));
@@ -439,6 +492,12 @@ function render() {
   const locked = isLocked(c);
   for (const fs of document.querySelectorAll('#form fieldset')) fs.disabled = locked;
   $('lockNote').hidden = !locked;
+  $('lockText').textContent = c.cancelled
+    ? 'This container is cancelled and does not travel. To bring it back, untick "Cancelled" in step 4 and mail the sheet again.'
+    : 'This container is marked as printed or mailed, so it can no longer be changed. To edit it, untick "Printed" and "Mailed" in steps 3 and 4 (or click the status in the list on the left) - and then print and mail it again.';
+  $('labels').classList.toggle('cancelled', !!c.cancelled);
+  $('withdrawBox').hidden = !(c.mailed || c.cancelled);
+  $('stCancelled').checked = !!c.cancelled;
 
   // Status checkboxes in steps 3 and 4.
   for (const [key, box, note] of [['printed', 'stPrinted', 'printedStale'], ['mailed', 'stMailed', 'mailedStale']]) {
@@ -450,7 +509,19 @@ function render() {
   renderSidebar();
 }
 
-const isLocked = (c) => !!(c.printed || c.mailed);
+const isLocked = (c) => !!(c.printed || c.mailed || c.cancelled);
+const canDelete = (c) => !(c.mailed || c.cancelled);
+
+// The club of this browser's project: prefilled into new containers, used in export names.
+function setClub(name) {
+  state.club = String(name || '').trim().slice(0, MAXLEN.club);
+  if (!state.club) return;
+  for (const c of state.containers) {
+    if (isLocked(c) || String(c.club || '').trim()) continue;
+    c.club = state.club;
+    if (!String(c.dstAssembly || '').trim() && CONFIG.assemblies.includes(state.club)) c.dstAssembly = state.club;
+  }
+}
 
 // Switch the form to the current container.
 function showCurrent() {
@@ -458,8 +529,7 @@ function showCurrent() {
   $('form').classList.remove('validated');
   $('mail').classList.remove('highlight');
   for (const id of ['printNudge', 'mailNudge']) $(id).hidden = true;
-  showError('formError', '');
-  showError('mailError', '');
+  for (const id of ['formError', 'mailError', 'withdrawError']) showError(id, '');
   render();
 }
 
@@ -469,16 +539,208 @@ function setStatus(c, key, on) {
   render();
 }
 
+/* ---------- export format ---------- */
+
+// One schema for everything that leaves the page: project files, container
+// files and the encoded block in the mails. A container file is a project
+// file with exactly one container.
+const EXPORT_FORMAT = 'transalpin-vtp-export';
+const EXPORT_VERSION = 1;
+
+function exportData(containers, kind) {
+  return {
+    format: EXPORT_FORMAT,
+    version: EXPORT_VERSION,
+    kind, // 'project' | 'container'
+    event: CONFIG.event,
+    club: kind === 'container' ? sheetData(containers[0]).club || state.club : state.club,
+    exportedAt: new Date().toISOString(),
+    containers: containers.map((c) => ({
+      sheet: sheetData(c), // same object as in the QR code, plus the items
+      packed: !!c.packed,
+      printed: c.printed || '',
+      mailed: c.mailed || '',
+      cancelled: c.cancelled || '',
+    })),
+  };
+}
+
+// "Chaos Computer Club Bern" -> "Chaos-Computer-Club-Bern". The underscore is
+// the separator between the parts of a file name, so it never appears inside one.
+function fileSlug(text) {
+  const map = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' };
+  return String(text || '').replace(/[äöüÄÖÜß]/g, (ch) => map[ch])
+    .normalize('NFKD').replace(/[^A-Za-z0-9.-]+/g, '-').replace(/-+/g, '-').replace(/^[-.]+|[-.]+$/g, '')
+    || 'unnamed';
+}
+
+function exportName(kind, club, name) {
+  const parts = [CONFIG.event.toLowerCase(), 'transalpin', fileSlug(club)];
+  if (kind === 'container') parts.push(fileSlug(name));
+  return `${parts.join('_')}.${kind}.json`;
+}
+
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = h('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+/* ---------- encoded block for the mail ---------- */
+
+// The export data, gzip-compressed and base64-encoded between two marker
+// lines. Mail programs re-wrap lines and replace quotes, which breaks plain
+// JSON; base64 survives that (the reader ignores everything that is not a
+// base64 character, such as line breaks or "> " quote marks).
+const ARMOR_BEGIN = '-----BEGIN TRANSALPIN VTP-----';
+const ARMOR_END = '-----END TRANSALPIN VTP-----';
+
+async function pipeBytes(bytes, transform) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer());
+}
+
+async function armor(data) {
+  let bytes = new TextEncoder().encode(JSON.stringify(data));
+  // Browsers without CompressionStream send the JSON uncompressed; the reader
+  // tells the two apart by the gzip signature.
+  if (typeof CompressionStream === 'function') {
+    try { bytes = await pipeBytes(bytes, new CompressionStream('gzip')); } catch { /* keep uncompressed */ }
+  }
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return [ARMOR_BEGIN, ...btoa(bin).match(/.{1,64}/g), ARMOR_END].join('\n');
+}
+
+// Content of the first encoded block in `text` as a JSON string, or null if there is none.
+async function dearmor(text) {
+  const from = text.indexOf(ARMOR_BEGIN);
+  const to = text.indexOf(ARMOR_END, from);
+  if (from < 0 || to < 0) return null;
+  const b64 = text.slice(from + ARMOR_BEGIN.length, to).replace(/[^A-Za-z0-9+/=]/g, '');
+  let bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await pipeBytes(bytes, new DecompressionStream('gzip'));
+  return new TextDecoder().decode(bytes);
+}
+
+/* ---------- import ---------- */
+
+const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+const MAX_ITEMS = 500;
+
+// Builds a container from one entry of an export. Nothing is trusted: every
+// value is converted and cut to what the form itself would accept.
+function containerFromEntry(entry) {
+  const sheet = entry && typeof entry.sheet === 'object' && entry.sheet;
+  if (!sheet) return null;
+  const str = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, max) : '');
+  const c = newContainer();
+  for (const f of FIELDS) c[f] = str(sheet[f], MAXLEN[f]);
+  c.id = ID_RE.test(sheet.id) ? sheet.id : newId();
+  c.qos = QOS[sheet.qos] ? sheet.qos : '';
+  c.flags = Array.isArray(sheet.flags)
+    ? sheet.flags.filter((x) => typeof x === 'string').slice(0, 20).map((x) => x.slice(0, 40)) : [];
+  c.items = (Array.isArray(sheet.items) ? sheet.items : []).slice(0, MAX_ITEMS)
+    .filter((it) => Array.isArray(it))
+    .map((it) => ({ qty: str(it[0], 6), desc: str(it[1], 80), value: str(it[2], 12) }));
+  if (!c.items.length) c.items = [{ qty: '1', desc: '', value: '' }];
+  c.packed = entry.packed === true;
+  const mark = (v) => (typeof v === 'string' ? v.slice(0, 40) : '');
+  c.printed = mark(entry.printed);
+  c.mailed = mark(entry.mailed);
+  c.cancelled = mark(entry.cancelled);
+  // True if the data no longer matches its own checksum (file edited by hand or damaged).
+  const altered = typeof sheet.fcs === 'string' && sheet.fcs !== sheetData(c).fcs;
+  return { c, altered };
+}
+
+// A fresh browser holds one untouched container; it makes room for imported ones.
+function isPristine(c) {
+  const d = sheetData(c);
+  return !d.name && !d.items.length && !d.weight && !d.cName && !isLocked(c);
+}
+
+const entryJson = (c) => JSON.stringify(exportData([c], 'container').containers);
+
+// Reads project files, container files or saved mail texts. Returns a summary text.
+async function importFiles(files) {
+  const count = { added: 0, replaced: 0, same: 0, kept: 0, altered: 0 };
+  const errors = [];
+  let lastId = '';
+  for (const file of files) {
+    try {
+      if (file.size > MAX_IMPORT_BYTES) throw new Error('file is too large');
+      const text = await file.text();
+      const data = JSON.parse((await dearmor(text)) ?? text);
+      if (!data || data.format !== EXPORT_FORMAT) throw new Error('not a Transalpin export');
+      if (data.version !== EXPORT_VERSION) throw new Error(`unknown format version ${data.version}`);
+      if (!Array.isArray(data.containers) || !data.containers.length) throw new Error('no containers inside');
+      if (!state.club && typeof data.club === 'string') setClub(data.club);
+      for (const entry of data.containers.slice(0, 1000)) {
+        const made = containerFromEntry(entry);
+        if (!made) throw new Error('a container entry is broken');
+        const { c, altered } = made;
+        const at = state.containers.findIndex((x) => x.id === c.id);
+        if (at < 0) {
+          state.containers.push(c);
+          count.added++;
+        } else {
+          if (entryJson(state.containers[at]) === entryJson(c)) { count.same++; continue; }
+          const label = sheetData(c).name || 'Unnamed container';
+          if (!confirm(`The container "${label}" (ID ${c.id}) already exists in this browser, with different content or status.\n\n`
+            + 'OK = replace it with the imported version\nCancel = keep the version in this browser')) { count.kept++; continue; }
+          state.containers[at] = c;
+          count.replaced++;
+        }
+        if (altered) count.altered++;
+        lastId = c.id;
+      }
+    } catch (err) {
+      errors.push(`${file.name}: ${err instanceof SyntaxError ? 'not a readable export file' : err.message}`);
+    }
+  }
+  if (count.added || count.replaced) {
+    // Drop the empty placeholder of a fresh browser.
+    const rest = state.containers.filter((c) => !isPristine(c));
+    if (rest.length) state.containers = rest;
+    state.currentId = state.containers.some((c) => c.id === lastId) ? lastId : state.containers[0].id;
+    save();
+    showCurrent();
+  }
+  const parts = [];
+  if (count.added) parts.push(`${count.added} added`);
+  if (count.replaced) parts.push(`${count.replaced} replaced`);
+  if (count.same) parts.push(`${count.same} already here`);
+  if (count.kept) parts.push(`${count.kept} kept as they were`);
+  let msg = parts.length ? `Import: ${parts.join(', ')}.` : '';
+  if (count.altered) msg += ` ${count.altered} did not match their checksum (changed outside this page) - please check them.`;
+  if (errors.length) msg += `${msg ? ' ' : ''}Not imported - ${errors.join('; ')}.`;
+  return msg || 'Nothing to import.';
+}
+
 /* ---------- transport sheet (mail backup) ---------- */
 
-function sheetText(d) {
+// Text of the mail for one container. `withdraw` turns it into a withdrawal.
+async function sheetText(c, withdraw) {
+  const d = sheetData(c);
   const contact = [d.cName, d.cDect && 'DECT ' + d.cDect, d.cMatrix && 'Matrix ' + d.cMatrix,
     d.cPhone && 'Phone ' + d.cPhone].filter(Boolean).join(' / ');
+  const data = exportData([c], 'container');
+  if (withdraw) data.containers[0].cancelled = new Date().toISOString();
   const lines = [
-    'Transalpin VAN-Transport-Protocol - transport sheet',
+    withdraw
+      ? 'Transalpin VAN-Transport-Protocol - WITHDRAWAL'
+      : 'Transalpin VAN-Transport-Protocol - transport sheet',
     '',
-    `FCS (ID):   ${d.fcs}`,
+    ...(withdraw ? ['This container is WITHDRAWN: it does not travel with the van.', ''] : []),
+    `ID:         ${d.id}`,
+    `FCS:        ${d.fcs}`,
     `CONTAINER:  ${d.name}`,
+    `CLUB:       ${d.club}`,
     `DST ADDR:   ${d.dstLocation} / Habitat: ${d.dstHabitat} / Assembly: ${d.dstAssembly}`,
     `SRC ADDR:   ${d.srcAddr}`,
     `WEIGHT:     ${d.weight} kg`,
@@ -494,9 +756,41 @@ function sheetText(d) {
     `VALUE:      CHF ${money(d.value)} total, ${pieces(d)} pieces`,
     '',
     'Machine-readable copy, please leave as is:',
-    machineLine(d),
+    await armor(data),
   ];
   return lines.join('\n');
+}
+
+const mailSubject = (d, withdraw) =>
+  `[Transalpin VTP] ${withdraw ? 'WITHDRAWN - ' : ''}${d.club} - ${d.name} (${d.id}, ${d.fcs})`;
+
+// Own e-mail address from step 4, or '' after pointing the user at the field.
+function ownEmail(errorId) {
+  const email = $('email');
+  if (email.value.trim() && email.checkValidity()) return email.value.trim();
+  showError(errorId, 'Please enter your own e-mail address first (step 4), so the mail also lands in your inbox.');
+  email.focus();
+  return '';
+}
+
+function openMail(to, subject, body) {
+  location.href = `mailto:${encodeURIComponent(to)}`
+    + `?cc=${encodeURIComponent(CONFIG.collectorMail)}`
+    + `&subject=${encodeURIComponent(subject)}`
+    + `&body=${encodeURIComponent(body)}`;
+}
+
+async function copyText(button, text, errorId) {
+  const label = button.textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = 'Copied ✓';
+    setTimeout(() => { button.textContent = label; }, 2000);
+    return true;
+  } catch {
+    showError(errorId, 'Copying was blocked by the browser. Please use the e-mail draft instead.');
+    return false;
+  }
 }
 
 function showError(id, msg) {
@@ -507,6 +801,10 @@ function showError(id, msg) {
 // Returns true if the form is complete; otherwise points the user at the first problem.
 function validate(errorId) {
   const form = $('form');
+  if (current().cancelled) {
+    showError(errorId, 'This container is cancelled. Untick "Cancelled" in step 4 to bring it back.');
+    return false;
+  }
   // Disabled fields are skipped by the browser's validation, so unlock for the check.
   const locked = isLocked(current());
   const sets = [...form.querySelectorAll('fieldset')];
@@ -569,10 +867,12 @@ function addContainer() {
 }
 
 function init() {
-  for (const name of CONFIG.assemblies) {
-    const o = document.createElement('option');
-    o.value = name;
-    $('assemblies').append(o);
+  for (const [listId, names] of [['assemblies', CONFIG.assemblies], ['clubs', CONFIG.clubs]]) {
+    for (const name of names) {
+      const o = document.createElement('option');
+      o.value = name;
+      $(listId).append(o);
+    }
   }
   for (const flag of CONFIG.flags) {
     const cb = h('input');
@@ -582,11 +882,25 @@ function init() {
 
   initTheme();
   load();
+  save();
   showCurrent();
+
+  // Club of this project: asked once, changeable from the sidebar.
+  const askClub = () => {
+    $('clubInput').value = state.club;
+    if (typeof $('clubDialog').showModal === 'function') $('clubDialog').showModal();
+  };
+  $('clubForm').addEventListener('submit', () => {
+    setClub($('clubInput').value);
+    save();
+    showCurrent();
+  });
+  $('btnClub').addEventListener('click', askClub);
+  if (!state.club) askClub();
 
   // Any edit goes straight into the current container and into the browser's storage.
   document.addEventListener('input', (e) => {
-    if (e.target.id === 'stPrinted' || e.target.id === 'stMailed') return; // handled below
+    if (['stPrinted', 'stMailed', 'stCancelled', 'clubInput', 'importFile'].includes(e.target.id)) return; // handled below
     formToContainer(current());
     save();
     render();
@@ -609,7 +923,11 @@ function init() {
     } else if (action === 'toggle-printed' || action === 'toggle-mailed') {
       const key = action.slice('toggle-'.length);
       setStatus(c, key, !c[key]);
-    } else if (action === 'delete') {
+    } else if (action === 'export') {
+      const d = sheetData(c);
+      download(exportName('container', d.club || state.club, d.name),
+        JSON.stringify(exportData([c], 'container'), null, 2) + '\n');
+    } else if (action === 'delete' && canDelete(c)) {
       const label = sheetData(c).name || 'Unnamed container';
       if (!confirm(`Delete the container "${label}" from this browser? This cannot be undone.`)) return;
       state.containers = state.containers.filter((x) => x !== c);
@@ -654,34 +972,52 @@ function init() {
     $('mail').classList.add('highlight');
   });
 
-  $('btnMail').addEventListener('click', () => {
+  $('btnMail').addEventListener('click', async () => {
     if (!validate('mailError')) return;
-    const email = $('email');
-    if (!email.value.trim() || !email.checkValidity()) {
-      showError('mailError', 'Please enter your own e-mail address first, so the backup also lands in your inbox.');
-      email.focus();
-      return;
-    }
-    const d = sheetData(current());
-    const subject = `[Transalpin VTP] ${d.dstAssembly} - ${d.cName} - ${d.name} (${d.fcs})`;
-    location.href = `mailto:${encodeURIComponent(email.value.trim())}`
-      + `?cc=${encodeURIComponent(CONFIG.collectorMail)}`
-      + `&subject=${encodeURIComponent(subject)}`
-      + `&body=${encodeURIComponent(sheetText(d))}`;
+    const to = ownEmail('mailError');
+    if (!to) return;
+    const c = current();
+    openMail(to, mailSubject(sheetData(c), false), await sheetText(c, false));
     $('mailNudge').hidden = false;
   });
 
   $('btnCopy').addEventListener('click', async () => {
     if (!validate('mailError')) return;
-    const text = sheetText(sheetData(current()));
-    try {
-      await navigator.clipboard.writeText(text);
-      $('btnCopy').textContent = 'Copied ✓';
-      setTimeout(() => { $('btnCopy').textContent = 'Copy sheet as text'; }, 2000);
-      $('mailNudge').hidden = false;
-    } catch {
-      showError('mailError', 'Copying was blocked by the browser. Please use "Open e-mail draft" instead.');
-    }
+    if (await copyText($('btnCopy'), await sheetText(current(), false), 'mailError')) $('mailNudge').hidden = false;
+  });
+
+  // Withdrawal: a mailed container is cancelled by mail, never deleted.
+  $('btnWithdraw').addEventListener('click', async () => {
+    showError('withdrawError', '');
+    const to = ownEmail('withdrawError');
+    if (!to) return;
+    const c = current();
+    openMail(to, mailSubject(sheetData(c), true), await sheetText(c, true));
+  });
+  $('btnWithdrawCopy').addEventListener('click', async () => {
+    showError('withdrawError', '');
+    await copyText($('btnWithdrawCopy'), await sheetText(current(), true), 'withdrawError');
+  });
+  $('stCancelled').addEventListener('change', (e) => {
+    const c = current();
+    c.cancelled = e.target.checked ? new Date().toISOString() : '';
+    save();
+    showCurrent();
+  });
+
+  // Export and import.
+  const ioMsg = (text) => { $('ioMsg').textContent = text; $('ioMsg').hidden = !text; };
+  $('btnExportProject').addEventListener('click', () => {
+    if (!state.club) { askClub(); ioMsg('Please choose your club first - it is part of the file name.'); return; }
+    download(exportName('project', state.club), JSON.stringify(exportData(state.containers, 'project'), null, 2) + '\n');
+    ioMsg(`Exported ${state.containers.length} ${state.containers.length === 1 ? 'container' : 'containers'}.`);
+  });
+  $('btnImport').addEventListener('click', () => $('importFile').click());
+  $('btnDialogImport').addEventListener('click', () => { $('clubDialog').close(); $('importFile').click(); });
+  $('importFile').addEventListener('change', async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (files.length) ioMsg(await importFiles(files));
   });
 }
 
