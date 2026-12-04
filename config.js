@@ -45,6 +45,7 @@ const CONFIG = {
   aggregationPoints: [
     'Bitwäscherei, Zürich',
     'Chaostreff Bern',
+    'CCC Basel, Muttenz',
   ],
 
   // Handling flags offered as checkboxes in the "Options" section.
