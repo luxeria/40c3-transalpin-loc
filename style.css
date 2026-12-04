@@ -266,6 +266,7 @@ button {
 .deadline { align-self: center; font-size: .82rem; color: var(--muted); white-space: nowrap; }
 .deadline b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .deadline.soon b, .deadline.passed b { color: var(--red); }
+button:disabled { opacity: .45; cursor: not-allowed; }
 .deadline-line { font-size: .9rem; margin: -6px 0 14px; }
 .faq-deadline { border: 2px solid var(--red); border-radius: 6px; padding: 9px 12px; margin: 16px 0 0; font-size: .92rem; }
 @media (max-width: 760px) { .header-tools { flex-wrap: wrap; justify-content: flex-end; } }

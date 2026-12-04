@@ -916,6 +916,9 @@ function countdownText(end, now) {
   return `${days} ${days === 1 ? 'day' : 'days'}, ${two(Math.floor(left / 3600) % 24)}:${two(Math.floor(left / 60) % 60)}:${two(left % 60)}`;
 }
 
+const MAIL_BUTTONS = ['btnMail', 'btnCopy', 'btnWithdraw', 'btnWithdrawCopy'];
+let deadlinePassed = false;
+
 function initDeadline() {
   const end = new Date(CONFIG.deadline);
   if (Number.isNaN(end.getTime())) return;
@@ -929,6 +932,10 @@ function initDeadline() {
     $('deadlineCount').textContent = left || 'passed';
     box.classList.toggle('passed', !left);
     box.classList.toggle('soon', !!left && end - Date.now() < 86400000);
+    // After the deadline no sheet, change or withdrawal counts any more: no more mails.
+    deadlinePassed = !left;
+    for (const id of MAIL_BUTTONS) $(id).disabled = deadlinePassed;
+    $('deadlinePassed').hidden = !deadlinePassed;
   };
   tick();
   setInterval(tick, 1000);
@@ -1135,6 +1142,7 @@ function init() {
   });
 
   $('btnMail').addEventListener('click', async () => {
+    if (deadlinePassed) return;
     if (!validate('mailError')) return;
     const own = ownEmail('mailError');
     if (!own) return;
@@ -1144,12 +1152,14 @@ function init() {
   });
 
   $('btnCopy').addEventListener('click', async () => {
+    if (deadlinePassed) return;
     if (!validate('mailError')) return;
     if (await copyText($('btnCopy'), await sheetText(current(), false), 'mailError')) $('mailNudge').hidden = false;
   });
 
   // Withdrawal: a mailed container is cancelled by mail, never deleted.
   $('btnWithdraw').addEventListener('click', async () => {
+    if (deadlinePassed) return;
     showError('withdrawError', '');
     const own = ownEmail('withdrawError');
     if (!own) return;
@@ -1157,6 +1167,7 @@ function init() {
     openMail(own, mailSubject(sheetData(c), true), await sheetText(c, true));
   });
   $('btnWithdrawCopy').addEventListener('click', async () => {
+    if (deadlinePassed) return;
     showError('withdrawError', '');
     await copyText($('btnWithdrawCopy'), await sheetText(current(), true), 'withdrawError');
   });
